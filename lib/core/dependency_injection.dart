@@ -62,7 +62,9 @@ import 'package:next_trip/features/bookings/application/bloc/flight_booking/flig
 import 'package:next_trip/features/bookings/infrastructure/datasources/hotel_booking_remote_datasource.dart';
 import 'package:next_trip/features/bookings/application/bloc/hotel_booking/hotel_booking_bloc.dart';
 import 'package:next_trip/features/bookings/domain/repositories/hotel_booking_repository.dart';
-import 'package:next_trip/features/bookings/domain/usecases/hotel_booking/get_bookings_by_user_usecase.dart';
+import 'package:next_trip/features/bookings/domain/usecases/hotel_booking/get_bookings_by_user_usecase.dart'
+    // ignore: library_prefixes
+    as HotelBookingUseCases;
 import 'package:next_trip/features/bookings/infrastructure/repositories/hotel_booking_repository_impl.dart';
 import 'package:next_trip/features/bookings/domain/usecases/hotel_booking/create_booking_usecase.dart'
     // ignore: library_prefixes
@@ -70,6 +72,19 @@ import 'package:next_trip/features/bookings/domain/usecases/hotel_booking/create
 import 'package:next_trip/features/bookings/domain/usecases/hotel_booking/cancel_booking_usecase.dart'
     // ignore: library_prefixes
     as HotelBookingUseCases;
+
+// Car Booking imports
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_bloc.dart';
+import 'package:next_trip/features/bookings/domain/repositories/car_booking_repository.dart';
+import 'package:next_trip/features/bookings/infrastructure/datasources/car_booking_remote_datasource.dart';
+import 'package:next_trip/features/bookings/infrastructure/repositories/car_booking_repository_impl.dart';
+import 'package:next_trip/features/bookings/domain/usecases/car_booking/get_user_car_bookings_usecase.dart';
+import 'package:next_trip/features/bookings/domain/usecases/car_booking/create_booking_usecase.dart'
+    // ignore: library_prefixes
+    as CarBookingUseCases;
+import 'package:next_trip/features/bookings/domain/usecases/car_booking/cancel_booking_usecase.dart'
+    // ignore: library_prefixes
+    as CarBookingUseCases;
 
 void setupDependencies() {
   // Firebase instances
@@ -248,7 +263,10 @@ void setupDependencies() {
     tag: 'hotel_create',
   );
   Get.lazyPut(
-    () => GetBookingsByUserUseCase(Get.find<HotelBookingRepository>()),
+    () => HotelBookingUseCases.GetBookingsByUserUseCase(
+      Get.find<HotelBookingRepository>(),
+    ),
+    tag: 'hotel_fetch',
   );
   Get.lazyPut(
     () => HotelBookingUseCases.CancelBookingUseCase(
@@ -261,7 +279,7 @@ void setupDependencies() {
   Get.put<HotelBookingBloc>(
     HotelBookingBloc(
       createBookingUseCase: Get.find(tag: 'hotel_create'),
-      getBookingsByUserUseCase: Get.find<GetBookingsByUserUseCase>(),
+      getBookingsByUserUseCase: Get.find(tag: 'hotel_fetch'),
       cancelBookingUseCase: Get.find(tag: 'hotel_cancel'),
     ),
     permanent: true,
@@ -290,6 +308,47 @@ void setupDependencies() {
       getCarByIdUseCase: Get.find<GetCarByIdUseCase>(),
       getCarsByCityUseCase: Get.find<GetCarsByCityUseCase>(),
       searchCarsUseCase: Get.find<SearchCarsUseCase>(),
+    ),
+    permanent: true,
+  );
+
+  // --- CAR BOOKING  ---
+
+  // Data sources
+  Get.lazyPut<CarBookingRemoteDataSource>(
+    () => CarBookingRemoteDataSource(firestore: Get.find<FirebaseFirestore>()),
+  );
+
+  // Repositories
+  Get.lazyPut<CarBookingRepository>(
+    () => CarBookingRepositoryImpl(
+      remoteDataSource: Get.find<CarBookingRemoteDataSource>(),
+    ),
+  );
+
+  // Use cases
+  Get.lazyPut(
+    () => CarBookingUseCases.CreateBookingUseCase(
+      Get.find<CarBookingRepository>(),
+    ),
+    tag: 'car_create',
+  );
+  Get.lazyPut(
+    () => GetUserCarBookingsUseCase(Get.find<CarBookingRepository>()),
+  );
+  Get.lazyPut(
+    () => CarBookingUseCases.CancelBookingUseCase(
+      Get.find<CarBookingRepository>(),
+    ),
+    tag: 'car_cancel',
+  );
+
+  // Bloc
+  Get.put<CarBookingBloc>(
+    CarBookingBloc(
+      createBookingUseCase: Get.find(tag: 'car_create'),
+      getUserCarBookingsUseCase: Get.find<GetUserCarBookingsUseCase>(),
+      cancelBookingUseCase: Get.find(tag: 'car_cancel'),
     ),
     permanent: true,
   );

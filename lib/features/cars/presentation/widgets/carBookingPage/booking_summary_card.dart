@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:next_trip/features/bookings/data/controllers/car_booking_controller.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_state.dart';
 import 'package:next_trip/features/cars/infrastructure/models/car_model.dart';
 
 class BookingSummaryCard extends StatelessWidget {
-  final CarBookingController controller;
   final CarModel car;
+  final CarBookingFormState formState;
 
   const BookingSummaryCard({
     super.key,
-    required this.controller,
     required this.car,
+    required this.formState,
   });
 
   @override
@@ -75,29 +75,27 @@ class BookingSummaryCard extends StatelessWidget {
   }
 
   Widget _buildDatesSummary() {
+    final numberOfDays = _calculateNumberOfDays();
+
     return _buildSummaryCard(
       title: 'Fechas y ubicación',
       child: Column(
         children: [
           _buildSummaryRow(
             'Recogida',
-            '${_formatDate(controller.selectedPickupDate)} - ${_formatTime(controller.selectedPickupTime)}',
+            '${_formatDate(formState.pickupDate)} - ${formState.pickupTime}',
           ),
           const SizedBox(height: 8),
-          _buildSummaryRow('Lugar', controller.pickupLocation),
+          _buildSummaryRow('Lugar', formState.pickupLocation),
           const Divider(height: 16),
           _buildSummaryRow(
             'Devolución',
-            '${_formatDate(controller.selectedReturnDate)} - ${_formatTime(controller.selectedReturnTime)}',
+            '${_formatDate(formState.returnDate)} - ${formState.returnTime}',
           ),
           const SizedBox(height: 8),
-          _buildSummaryRow('Lugar', controller.returnLocation),
+          _buildSummaryRow('Lugar', formState.returnLocation),
           const Divider(height: 16),
-          _buildSummaryRow(
-            'Duración',
-            '${controller.numberOfDays} días',
-            isHighlight: true,
-          ),
+          _buildSummaryRow('Duración', '$numberOfDays días', isHighlight: true),
         ],
       ),
     );
@@ -108,32 +106,30 @@ class BookingSummaryCard extends StatelessWidget {
       title: 'Conductor principal',
       child: Column(
         children: [
-          _buildSummaryRow('Nombre', controller.guestName),
+          _buildSummaryRow('Nombre', formState.guestName),
           const SizedBox(height: 8),
-          _buildSummaryRow('Email', controller.guestEmail),
+          _buildSummaryRow('Email', formState.guestEmail),
           const SizedBox(height: 8),
-          _buildSummaryRow('Teléfono', controller.guestPhone),
+          _buildSummaryRow('Teléfono', formState.guestPhone),
           const SizedBox(height: 8),
-          _buildSummaryRow('Licencia', controller.guestLicenseNumber),
+          _buildSummaryRow('Licencia', formState.guestLicenseNumber),
         ],
       ),
     );
   }
 
   Widget _buildPricingSummary() {
-    final subtotal = controller.calculateSubtotal(car);
-    final taxes = controller.calculateTaxes(car);
-    final insurance = controller.calculateInsurance(car);
-    final total = controller.calculateTotalPrice(car);
+    final days = _calculateNumberOfDays();
+    final subtotal = car.pricePerDay * days;
+    final taxes = subtotal * 0.19;
+    final insurance = subtotal * 0.10;
+    final total = subtotal + taxes + insurance;
 
     return _buildSummaryCard(
       title: 'Resumen de precios',
       child: Column(
         children: [
-          _buildPriceRow(
-            'Subtotal (${controller.numberOfDays} días)',
-            _formatPrice(subtotal),
-          ),
+          _buildPriceRow('Subtotal ($days días)', _formatPrice(subtotal)),
           const SizedBox(height: 8),
           _buildPriceRow('Impuestos (19%)', _formatPrice(taxes)),
           const SizedBox(height: 8),
@@ -189,12 +185,15 @@ class BookingSummaryCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: isHighlight ? FontWeight.bold : FontWeight.normal,
-            color: isHighlight ? Colors.green : Colors.black,
+        Flexible(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isHighlight ? FontWeight.bold : FontWeight.normal,
+              color: isHighlight ? Colors.green : Colors.black,
+            ),
+            textAlign: TextAlign.right,
           ),
         ),
       ],
@@ -230,9 +229,10 @@ class BookingSummaryCard extends StatelessWidget {
     return DateFormat('dd/MM/yyyy').format(date);
   }
 
-  String _formatTime(TimeOfDay? time) {
-    if (time == null) return 'No seleccionada';
-    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  int _calculateNumberOfDays() {
+    if (formState.pickupDate == null || formState.returnDate == null) return 0;
+    if (!formState.returnDate!.isAfter(formState.pickupDate!)) return 0;
+    return formState.returnDate!.difference(formState.pickupDate!).inDays;
   }
 
   String _formatPrice(double price) {

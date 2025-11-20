@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:next_trip/core/dependency_injection.dart';
 import 'package:next_trip/features/auth/application/bloc/auth_bloc.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_bloc.dart';
 import 'package:next_trip/features/bookings/application/bloc/flight_booking/flight_booking_bloc.dart';
 import 'package:next_trip/features/bookings/application/bloc/hotel_booking/hotel_booking_bloc.dart';
 import 'package:next_trip/features/cars/application/bloc/car_bloc.dart';
@@ -44,6 +45,7 @@ class MainApp extends StatelessWidget {
         BlocProvider<HotelBookingBloc>(
           create: (_) => Get.find<HotelBookingBloc>(),
         ),
+        BlocProvider<CarBookingBloc>(create: (_) => Get.find<CarBookingBloc>()),
       ],
       child: MaterialApp(
         title: 'NexTrip',

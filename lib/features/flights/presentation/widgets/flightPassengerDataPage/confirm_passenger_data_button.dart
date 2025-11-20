@@ -50,7 +50,7 @@ class ConfirmPassengerDataButton extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.white.withAlpha(25),
+                  Colors.black.withAlpha(25),
                   Colors.white.withAlpha(230),
                 ],
               ),

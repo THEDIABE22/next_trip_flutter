@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:next_trip/core/utils/form_validators.dart';
-import 'package:next_trip/features/bookings/data/controllers/car_booking_controller.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking.event.dart';
 import 'package:next_trip/features/cars/infrastructure/models/car_model.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_bloc.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_state.dart';
 
 enum BookingStepType { dateTime, guestInfo }
 
 class BookingFormStep extends StatefulWidget {
-  final CarBookingController controller;
   final CarModel car;
   final BookingStepType stepType;
 
-  const BookingFormStep({
-    super.key,
-    required this.controller,
-    required this.car,
-    required this.stepType,
-  });
+  const BookingFormStep({super.key, required this.car, required this.stepType});
 
   @override
   State<BookingFormStep> createState() => _BookingFormStepState();
@@ -24,7 +21,6 @@ class BookingFormStep extends StatefulWidget {
 
 class _BookingFormStepState extends State<BookingFormStep> {
   final _formKey = GlobalKey<FormState>();
-
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _phoneController;
@@ -35,35 +31,12 @@ class _BookingFormStepState extends State<BookingFormStep> {
   @override
   void initState() {
     super.initState();
-    _initializeControllers();
-  }
-
-  void _initializeControllers() {
-    _nameController = TextEditingController(text: widget.controller.guestName);
-    _emailController = TextEditingController(
-      text: widget.controller.guestEmail,
-    );
-    _phoneController = TextEditingController(
-      text: widget.controller.guestPhone,
-    );
-    _licenseController = TextEditingController(
-      text: widget.controller.guestLicenseNumber,
-    );
-    _pickupLocationController = TextEditingController(
-      text: widget.controller.pickupLocation,
-    );
-    _returnLocationController = TextEditingController(
-      text: widget.controller.returnLocation,
-    );
-
-    if (_pickupLocationController.text.isEmpty) {
-      _pickupLocationController.text = 'Aeropuerto';
-      widget.controller.setPickupLocation(_pickupLocationController.text);
-    }
-    if (_returnLocationController.text.isEmpty) {
-      _returnLocationController.text = 'Aeropuerto';
-      widget.controller.setReturnLocation(_returnLocationController.text);
-    }
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
+    _phoneController = TextEditingController();
+    _licenseController = TextEditingController();
+    _pickupLocationController = TextEditingController(text: 'Aeropuerto');
+    _returnLocationController = TextEditingController(text: 'Aeropuerto');
   }
 
   @override
@@ -79,35 +52,59 @@ class _BookingFormStepState extends State<BookingFormStep> {
 
   @override
   Widget build(BuildContext context) {
-    switch (widget.stepType) {
-      case BookingStepType.dateTime:
-        return _buildDateTimeForm();
-      case BookingStepType.guestInfo:
-        return _buildGuestInfoForm();
-    }
+    return BlocBuilder<CarBookingBloc, CarBookingState>(
+      buildWhen: (previous, current) => current is CarBookingFormState,
+      builder: (context, state) {
+        if (state is! CarBookingFormState) {
+          context.read<CarBookingBloc>().add(InitializeBookingForm());
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        switch (widget.stepType) {
+          case BookingStepType.dateTime:
+            return _buildDateTimeForm(state);
+          case BookingStepType.guestInfo:
+            return _buildGuestInfoForm(state);
+        }
+      },
+    );
   }
 
-  Widget _buildDateTimeForm() {
+  Widget _buildDateTimeForm(CarBookingFormState state) {
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildLocationFields(),
+          _buildLocationFields(state),
           const SizedBox(height: 24),
-          _buildDateFields(),
+          _buildDateFields(state),
           const SizedBox(height: 24),
-          _buildTimeFields(),
-          if (widget.controller.hasValidDateRange) ...[
+          _buildTimeFields(state),
+          if (_hasValidDateRange(state)) ...[
             const SizedBox(height: 24),
-            _buildPricePreview(),
+            _buildPricePreview(state),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildGuestInfoForm() {
+  Widget _buildGuestInfoForm(CarBookingFormState state) {
+    // Sincronizar controllers con el estado
+    if (_nameController.text != state.guestName) {
+      _nameController.text = state.guestName;
+    }
+    if (_emailController.text != state.guestEmail) {
+      _emailController.text = state.guestEmail;
+    }
+    if (_phoneController.text != state.guestPhone) {
+      _phoneController.text = state.guestPhone;
+    }
+    if (_licenseController.text != state.guestLicenseNumber) {
+      _licenseController.text = state.guestLicenseNumber;
+    }
+
     return Form(
       key: _formKey,
       child: Column(
@@ -116,7 +113,9 @@ class _BookingFormStepState extends State<BookingFormStep> {
             controller: _nameController,
             label: 'Nombre completo',
             icon: Icons.person,
-            onChanged: (value) => widget.controller.setGuestInfo(name: value),
+            onChanged: (value) {
+              context.read<CarBookingBloc>().add(UpdateGuestName(value));
+            },
             validator: FormValidators.validateFullName,
           ),
           const SizedBox(height: 16),
@@ -125,7 +124,9 @@ class _BookingFormStepState extends State<BookingFormStep> {
             label: 'Email',
             icon: Icons.email,
             keyboardType: TextInputType.emailAddress,
-            onChanged: (value) => widget.controller.setGuestInfo(email: value),
+            onChanged: (value) {
+              context.read<CarBookingBloc>().add(UpdateGuestEmail(value));
+            },
             validator: FormValidators.validateEmail,
           ),
           const SizedBox(height: 16),
@@ -134,7 +135,9 @@ class _BookingFormStepState extends State<BookingFormStep> {
             label: 'Teléfono',
             icon: Icons.phone,
             keyboardType: TextInputType.phone,
-            onChanged: (value) => widget.controller.setGuestInfo(phone: value),
+            onChanged: (value) {
+              context.read<CarBookingBloc>().add(UpdateGuestPhone(value));
+            },
             validator: FormValidators.validatePhoneNumber,
           ),
           const SizedBox(height: 16),
@@ -142,15 +145,14 @@ class _BookingFormStepState extends State<BookingFormStep> {
             controller: _licenseController,
             label: 'Número de licencia de conducir',
             icon: Icons.credit_card,
-            onChanged: (value) =>
-                widget.controller.setGuestInfo(licenseNumber: value),
+            onChanged: (value) {
+              context.read<CarBookingBloc>().add(
+                UpdateGuestLicenseNumber(value),
+              );
+            },
             validator: (value) {
-              if (value?.isEmpty ?? true) {
-                return 'Requerido';
-              }
-              if (!widget.controller.isValidLicenseNumber(value!)) {
-                return 'Mínimo 5 caracteres';
-              }
+              if (value?.isEmpty ?? true) return 'Requerido';
+              if (value!.trim().length < 5) return 'Mínimo 5 caracteres';
               return null;
             },
           ),
@@ -159,7 +161,15 @@ class _BookingFormStepState extends State<BookingFormStep> {
     );
   }
 
-  Widget _buildLocationFields() {
+  Widget _buildLocationFields(CarBookingFormState state) {
+    // Sincronizar controllers
+    if (_pickupLocationController.text != state.pickupLocation) {
+      _pickupLocationController.text = state.pickupLocation;
+    }
+    if (_returnLocationController.text != state.returnLocation) {
+      _returnLocationController.text = state.returnLocation;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -176,30 +186,30 @@ class _BookingFormStepState extends State<BookingFormStep> {
           controller: _pickupLocationController,
           label: 'Lugar de recogida',
           icon: Icons.location_on,
-          onChanged: (value) => widget.controller.setPickupLocation(value),
+          onChanged: (value) {
+            context.read<CarBookingBloc>().add(UpdatePickupLocation(value));
+          },
         ),
         const SizedBox(height: 16),
         _buildTextField(
           controller: _returnLocationController,
           label: 'Lugar de devolución',
           icon: Icons.location_on_outlined,
-          onChanged: (value) => widget.controller.setReturnLocation(value),
+          onChanged: (value) {
+            context.read<CarBookingBloc>().add(UpdateReturnLocation(value));
+          },
         ),
       ],
     );
   }
 
-  Widget _buildDateFields() {
+  Widget _buildDateFields(CarBookingFormState state) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
           'Fechas',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         Row(
@@ -207,16 +217,16 @@ class _BookingFormStepState extends State<BookingFormStep> {
             Expanded(
               child: _buildDateSelector(
                 label: 'Fecha de recogida',
-                date: widget.controller.selectedPickupDate,
-                onTap: () => _selectPickupDate(),
+                date: state.pickupDate,
+                onTap: () => _selectPickupDate(state),
               ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: _buildDateSelector(
                 label: 'Fecha de devolución',
-                date: widget.controller.selectedReturnDate,
-                onTap: () => _selectReturnDate(),
+                date: state.returnDate,
+                onTap: () => _selectReturnDate(state),
               ),
             ),
           ],
@@ -225,17 +235,13 @@ class _BookingFormStepState extends State<BookingFormStep> {
     );
   }
 
-  Widget _buildTimeFields() {
+  Widget _buildTimeFields(CarBookingFormState state) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
           'Horas',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         Row(
@@ -243,16 +249,16 @@ class _BookingFormStepState extends State<BookingFormStep> {
             Expanded(
               child: _buildTimeSelector(
                 label: 'Hora de recogida',
-                time: widget.controller.selectedPickupTime,
-                onTap: () => _selectPickupTime(),
+                time: state.pickupTime,
+                onTap: _selectPickupTime,
               ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: _buildTimeSelector(
                 label: 'Hora de devolución',
-                time: widget.controller.selectedReturnTime,
-                onTap: () => _selectReturnTime(),
+                time: state.returnTime,
+                onTap: _selectReturnTime,
               ),
             ),
           ],
@@ -261,7 +267,10 @@ class _BookingFormStepState extends State<BookingFormStep> {
     );
   }
 
-  Widget _buildPricePreview() {
+  Widget _buildPricePreview(CarBookingFormState state) {
+    final days = _calculateNumberOfDays(state);
+    final total = _calculateTotalPrice(state);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -277,16 +286,9 @@ class _BookingFormStepState extends State<BookingFormStep> {
             children: [
               const Text(
                 'Duración',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              Text(
-                '${widget.controller.numberOfDays} días',
-                style: const TextStyle(fontSize: 16, color: Colors.black),
-              ),
+              Text('$days días', style: const TextStyle(fontSize: 16)),
             ],
           ),
           const SizedBox(height: 8),
@@ -295,14 +297,10 @@ class _BookingFormStepState extends State<BookingFormStep> {
             children: [
               const Text(
                 'Total estimado',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               Text(
-                widget.controller.getFormattedTotalPrice(widget.car),
+                _formatPrice(total),
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -332,14 +330,7 @@ class _BookingFormStepState extends State<BookingFormStep> {
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(icon, color: Colors.grey[600]),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey[300]!),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.blue),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey[50],
       ),
@@ -376,7 +367,7 @@ class _BookingFormStepState extends State<BookingFormStep> {
                   date != null
                       ? DateFormat('dd/MM/yyyy').format(date)
                       : 'Seleccionar',
-                  style: const TextStyle(fontSize: 16, color: Colors.black),
+                  style: const TextStyle(fontSize: 16),
                 ),
               ],
             ),
@@ -388,7 +379,7 @@ class _BookingFormStepState extends State<BookingFormStep> {
 
   Widget _buildTimeSelector({
     required String label,
-    required TimeOfDay? time,
+    required String time,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -413,10 +404,8 @@ class _BookingFormStepState extends State<BookingFormStep> {
                 Icon(Icons.access_time, size: 16, color: Colors.grey[600]),
                 const SizedBox(width: 8),
                 Text(
-                  time != null
-                      ? '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}'
-                      : 'Seleccionar',
-                  style: const TextStyle(fontSize: 16, color: Colors.black),
+                  time.isNotEmpty ? time : 'Seleccionar',
+                  style: const TextStyle(fontSize: 16),
                 ),
               ],
             ),
@@ -426,58 +415,75 @@ class _BookingFormStepState extends State<BookingFormStep> {
     );
   }
 
-  Future<void> _selectPickupDate() async {
-    final DateTime? picked = await showDatePicker(
+  Future<void> _selectPickupDate(CarBookingFormState state) async {
+    final picked = await showDatePicker(
       context: context,
       initialDate:
-          widget.controller.selectedPickupDate ??
-          DateTime.now().add(const Duration(days: 1)),
+          state.pickupDate ?? DateTime.now().add(const Duration(days: 1)),
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-
-    if (picked != null) {
-      widget.controller.setPickupDate(picked);
+    if (picked != null && mounted) {
+      context.read<CarBookingBloc>().add(UpdatePickupDate(picked));
     }
   }
 
-  Future<void> _selectReturnDate() async {
-    final DateTime? picked = await showDatePicker(
+  Future<void> _selectReturnDate(CarBookingFormState state) async {
+    final picked = await showDatePicker(
       context: context,
       initialDate:
-          widget.controller.selectedReturnDate ??
-          DateTime.now().add(const Duration(days: 15)),
-      firstDate: widget.controller.selectedPickupDate ?? DateTime.now(),
+          state.returnDate ?? DateTime.now().add(const Duration(days: 15)),
+      firstDate: state.pickupDate ?? DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked != null) {
-      widget.controller.setReturnDate(picked);
+    if (picked != null && mounted) {
+      context.read<CarBookingBloc>().add(UpdateReturnDate(picked));
     }
   }
 
   Future<void> _selectPickupTime() async {
-    final TimeOfDay? picked = await showTimePicker(
+    final picked = await showTimePicker(
       context: context,
-      initialTime:
-          widget.controller.selectedPickupTime ??
-          const TimeOfDay(hour: 10, minute: 0),
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
     );
-
-    if (picked != null) {
-      widget.controller.setPickupTime(picked);
+    if (picked != null && mounted) {
+      final timeString =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      context.read<CarBookingBloc>().add(UpdatePickupTime(timeString));
     }
   }
 
   Future<void> _selectReturnTime() async {
-    final TimeOfDay? picked = await showTimePicker(
+    final picked = await showTimePicker(
       context: context,
-      initialTime:
-          widget.controller.selectedReturnTime ??
-          const TimeOfDay(hour: 10, minute: 0),
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
     );
-
-    if (picked != null) {
-      widget.controller.setReturnTime(picked);
+    if (picked != null && mounted) {
+      final timeString =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      context.read<CarBookingBloc>().add(UpdateReturnTime(timeString));
     }
+  }
+
+  bool _hasValidDateRange(CarBookingFormState state) {
+    return state.pickupDate != null &&
+        state.returnDate != null &&
+        state.returnDate!.isAfter(state.pickupDate!);
+  }
+
+  int _calculateNumberOfDays(CarBookingFormState state) {
+    if (!_hasValidDateRange(state)) return 0;
+    return state.returnDate!.difference(state.pickupDate!).inDays;
+  }
+
+  double _calculateTotalPrice(CarBookingFormState state) {
+    if (!_hasValidDateRange(state)) return 0.0;
+    final days = _calculateNumberOfDays(state);
+    final subtotal = widget.car.pricePerDay * days;
+    return subtotal + (subtotal * 0.19) + (subtotal * 0.10);
+  }
+
+  String _formatPrice(double price) {
+    return '\$${price.toInt().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}';
   }
 }

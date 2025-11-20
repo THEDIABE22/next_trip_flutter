@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:next_trip/core/widgets/appbar.dart';
 import 'package:next_trip/core/widgets/custom_button.dart';
-import 'package:next_trip/features/bookings/data/controllers/car_booking_controller.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking.event.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_bloc.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_state.dart';
 import 'package:next_trip/features/cars/infrastructure/models/car_model.dart';
 import 'package:next_trip/features/cars/presentation/widgets/carBookingPage/booking_form_step.dart';
 import 'package:next_trip/features/cars/presentation/widgets/carBookingPage/booking_summary_card.dart';
@@ -19,63 +22,66 @@ class CarBookingPage extends StatefulWidget {
 }
 
 class _CarBookingPageState extends State<CarBookingPage> {
-  late final CarBookingController _bookingController;
   final PageController _pageController = PageController();
-
   int _currentStep = 0;
   final int _totalSteps = 3;
 
   @override
   void initState() {
     super.initState();
-    _bookingController = CarBookingController(
-      onStateChanged: () {
-        if (mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            setState(() {});
-          });
-        }
-      },
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<CarBookingBloc>().add(InitializeBookingForm());
+    });
   }
 
   @override
   void dispose() {
-    _bookingController.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: const PreferredSize(
-        preferredSize: Size.fromHeight(kToolbarHeight),
-        child: SafeArea(
-          child: Appbar(title: 'Reservar Carro', isTransparent: false),
-        ),
-      ),
-      body: Column(
-        children: [
-          _buildProgressIndicator(),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (index) {
-                setState(() {
-                  _currentStep = index;
-                });
-              },
-              children: [
-                _buildDateTimeStep(),
-                _buildGuestInfoStep(),
-                _buildConfirmationStep(),
-              ],
-            ),
+    return BlocListener<CarBookingBloc, CarBookingState>(
+      listener: (context, state) {
+        if (state is CarBookingSuccess) {
+          _showSuccessDialog();
+        } else if (state is CarBookingError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(state.message), backgroundColor: Colors.red),
+          );
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: const PreferredSize(
+          preferredSize: Size.fromHeight(kToolbarHeight),
+          child: SafeArea(
+            child: Appbar(title: 'Reservar Carro', isTransparent: false),
           ),
-          _buildBottomNavigation(),
-        ],
+        ),
+        body: Column(
+          children: [
+            _buildProgressIndicator(),
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                physics: const NeverScrollableScrollPhysics(),
+                onPageChanged: (index) {
+                  setState(() {
+                    _currentStep = index;
+                  });
+                },
+                children: [
+                  _buildDateTimeStep(),
+                  _buildGuestInfoStep(),
+                  _buildConfirmationStep(),
+                ],
+              ),
+            ),
+            _buildBottomNavigation(),
+          ],
+        ),
       ),
     );
   }
@@ -131,15 +137,9 @@ class _CarBookingPageState extends State<CarBookingPage> {
             style: TextStyle(fontSize: 16, color: Colors.grey[600]),
           ),
           const SizedBox(height: 30),
-
           CarInfoCard(car: widget.car),
           const SizedBox(height: 20),
-
-          BookingFormStep(
-            controller: _bookingController,
-            car: widget.car,
-            stepType: BookingStepType.dateTime,
-          ),
+          BookingFormStep(car: widget.car, stepType: BookingStepType.dateTime),
         ],
       ),
     );
@@ -165,91 +165,98 @@ class _CarBookingPageState extends State<CarBookingPage> {
             style: TextStyle(fontSize: 16, color: Colors.grey[600]),
           ),
           const SizedBox(height: 30),
-
-          BookingFormStep(
-            controller: _bookingController,
-            car: widget.car,
-            stepType: BookingStepType.guestInfo,
-          ),
+          BookingFormStep(car: widget.car, stepType: BookingStepType.guestInfo),
         ],
       ),
     );
   }
 
   Widget _buildConfirmationStep() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Confirma tu reserva',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Revisa los detalles antes de confirmar',
-            style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-          ),
-          const SizedBox(height: 30),
+    return BlocBuilder<CarBookingBloc, CarBookingState>(
+      builder: (context, state) {
+        if (state is! CarBookingFormState) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-          BookingSummaryCard(controller: _bookingController, car: widget.car),
-        ],
-      ),
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Confirma tu reserva',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Revisa los detalles antes de confirmar',
+                style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 30),
+              BookingSummaryCard(
+                car: widget.car,
+                formState: state, 
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _buildBottomNavigation() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.1),
-            spreadRadius: 1,
-            blurRadius: 5,
-            offset: const Offset(0, -2),
+    return BlocBuilder<CarBookingBloc, CarBookingState>(
+      builder: (context, state) {
+        final isLoading = state is CarBookingLoading;
+
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.grey.withValues(alpha: 0.1),
+                spreadRadius: 1,
+                blurRadius: 5,
+                offset: const Offset(0, -2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: SafeArea(
-        child: Row(
-          children: [
-            if (_currentStep > 0)
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _goToPreviousStep,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    side: BorderSide(color: Colors.grey[400]!),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
+          child: SafeArea(
+            child: Row(
+              children: [
+                if (_currentStep > 0)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: isLoading ? null : _goToPreviousStep,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        side: BorderSide(color: Colors.grey[400]!),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(25),
+                        ),
+                      ),
+                      child: const Text('Anterior'),
                     ),
                   ),
-                  child: const Text('Anterior'),
+                if (_currentStep > 0) const SizedBox(width: 16),
+                Expanded(
+                  flex: _currentStep == 0 ? 1 : 2,
+                  child: CustomButton(
+                    text: _getNextButtonText(),
+                    onPressed: isLoading ? null : _handleNextStep,
+                    isLoading: isLoading,
+                  ),
                 ),
-              ),
-
-            if (_currentStep > 0) const SizedBox(width: 16),
-
-            Expanded(
-              flex: _currentStep == 0 ? 1 : 2,
-              child: CustomButton(
-                text: _getNextButtonText(),
-                onPressed: _bookingController.isCreatingBooking
-                    ? null
-                    : _handleNextStep,
-                isLoading: _bookingController.isCreatingBooking,
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -294,15 +301,43 @@ class _CarBookingPageState extends State<CarBookingPage> {
         }
         break;
       case 2:
-        await _createBooking();
+        _createBooking();
         break;
     }
   }
 
   bool _validateDateTimeStep() {
-    final errors = _bookingController.validateDates();
-    final locationErrors = _bookingController.validateLocations();
-    errors.addAll(locationErrors);
+    final state = context.read<CarBookingBloc>().state;
+
+    if (state is! CarBookingFormState) return false;
+
+    final errors = <String, String>{};
+
+    if (state.pickupDate == null) {
+      errors['pickupDate'] = 'Selecciona la fecha de recogida';
+    }
+    if (state.returnDate == null) {
+      errors['returnDate'] = 'Selecciona la fecha de devolución';
+    }
+    if (state.pickupTime.isEmpty) {
+      errors['pickupTime'] = 'Selecciona la hora de recogida';
+    }
+    if (state.returnTime.isEmpty) {
+      errors['returnTime'] = 'Selecciona la hora de devolución';
+    }
+    if (state.pickupLocation.trim().isEmpty) {
+      errors['pickupLocation'] = 'Ingresa el lugar de recogida';
+    }
+    if (state.returnLocation.trim().isEmpty) {
+      errors['returnLocation'] = 'Ingresa el lugar de devolución';
+    }
+
+    if (state.pickupDate != null && state.returnDate != null) {
+      if (state.returnDate!.isBefore(state.pickupDate!)) {
+        errors['returnDate'] =
+            'La fecha de devolución debe ser posterior a la de recogida';
+      }
+    }
 
     if (errors.isNotEmpty) {
       _showValidationErrors(errors);
@@ -313,7 +348,26 @@ class _CarBookingPageState extends State<CarBookingPage> {
   }
 
   bool _validateGuestInfoStep() {
-    final errors = _bookingController.validateGuestInfo();
+    final state = context.read<CarBookingBloc>().state;
+
+    if (state is! CarBookingFormState) return false;
+
+    final errors = <String, String>{};
+
+    if (state.guestName.trim().isEmpty) {
+      errors['guestName'] = 'Ingresa tu nombre completo';
+    }
+    if (state.guestEmail.trim().isEmpty) {
+      errors['guestEmail'] = 'Ingresa tu correo electrónico';
+    } else if (!_isValidEmail(state.guestEmail)) {
+      errors['guestEmail'] = 'Ingresa un correo válido';
+    }
+    if (state.guestPhone.trim().isEmpty) {
+      errors['guestPhone'] = 'Ingresa tu teléfono';
+    }
+    if (state.guestLicenseNumber.trim().isEmpty) {
+      errors['guestLicenseNumber'] = 'Ingresa tu número de licencia';
+    }
 
     if (errors.isNotEmpty) {
       _showValidationErrors(errors);
@@ -321,6 +375,10 @@ class _CarBookingPageState extends State<CarBookingPage> {
     }
 
     return true;
+  }
+
+  bool _isValidEmail(String email) {
+    return RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email);
   }
 
   void _showValidationErrors(Map<String, String> errors) {
@@ -334,26 +392,36 @@ class _CarBookingPageState extends State<CarBookingPage> {
     );
   }
 
-  Future<void> _createBooking() async {
-    final success = await _bookingController.createBooking(
-      car: widget.car,
-      userId: widget.userId,
-    );
+  void _createBooking() {
+    final state = context.read<CarBookingBloc>().state;
 
-    if (success) {
-      if (!mounted) return;
-      _showSuccessDialog();
-    } else {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _bookingController.errorMessage ?? 'Error al crear la reserva',
-          ),
-          backgroundColor: Colors.red,
+    if (state is! CarBookingFormState) return;
+
+    final pickupTimeParts = state.pickupTime.split(':');
+    final returnTimeParts = state.returnTime.split(':');
+
+    context.read<CarBookingBloc>().add(
+      CreateBookingRequested(
+        car: widget.car,
+        userId: widget.userId,
+        guestName: state.guestName,
+        guestEmail: state.guestEmail,
+        guestPhone: state.guestPhone,
+        guestLicenseNumber: state.guestLicenseNumber,
+        pickupDate: state.pickupDate!,
+        returnDate: state.returnDate!,
+        pickupTime: TimeOfDay(
+          hour: int.parse(pickupTimeParts[0]),
+          minute: int.parse(pickupTimeParts[1]),
         ),
-      );
-    }
+        returnTime: TimeOfDay(
+          hour: int.parse(returnTimeParts[0]),
+          minute: int.parse(returnTimeParts[1]),
+        ),
+        pickupLocation: state.pickupLocation,
+        returnLocation: state.returnLocation,
+      ),
+    );
   }
 
   void _showSuccessDialog() {

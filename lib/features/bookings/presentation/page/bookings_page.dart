@@ -4,14 +4,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:next_trip/core/utils/helpers.dart';
 import 'package:next_trip/core/widgets/custom_button.dart';
 import 'package:next_trip/core/widgets/page_layout.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking.event.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_bloc.dart';
+import 'package:next_trip/features/bookings/application/bloc/car_booking/car_booking_state.dart';
 import 'package:next_trip/features/bookings/application/bloc/flight_booking/flight_booking_bloc.dart';
 import 'package:next_trip/features/bookings/application/bloc/flight_booking/flight_booking_event.dart';
 import 'package:next_trip/features/bookings/application/bloc/flight_booking/flight_booking_state.dart';
 import 'package:next_trip/features/bookings/application/bloc/hotel_booking/hotel_booking_bloc.dart';
 import 'package:next_trip/features/bookings/application/bloc/hotel_booking/hotel_booking_event.dart';
 import 'package:next_trip/features/bookings/application/bloc/hotel_booking/hotel_booking_state.dart';
-import 'package:next_trip/features/bookings/data/controllers/car_booking_controller.dart';
-import 'package:next_trip/features/bookings/data/models/car_booking_model.dart';
+import 'package:next_trip/features/bookings/infrastructure/models/car_booking_model.dart';
 import 'package:next_trip/features/bookings/infrastructure/models/flight_booking_model.dart';
 import 'package:next_trip/features/bookings/infrastructure/models/hotel_booking_model.dart';
 import 'package:next_trip/features/bookings/presentation/widgets/booking_tabs.dart';
@@ -33,8 +35,6 @@ class _BookingsPageState extends State<BookingsPage> {
 
   final currentUser = FirebaseAuth.instance.currentUser;
 
-  final CarBookingController _carBookingController = CarBookingController();
-
   @override
   void initState() {
     super.initState();
@@ -47,24 +47,11 @@ class _BookingsPageState extends State<BookingsPage> {
         context.read<HotelBookingBloc>().add(
           GetBookingsByUserRequested(userId),
         );
-        await _loadCarBookings(userId);
+        context.read<CarBookingBloc>().add(
+          GetUserCarBookingsRequested(userId: userId),
+        );
       }
     });
-  }
-
-  Future<void> _loadCarBookings(String userId) async {
-    try {
-      await _carBookingController.loadUserBookings(userId);
-      if (mounted) setState(() {});
-    } catch (e) {
-      debugPrint('Error loading car bookings: $e');
-    }
-  }
-
-  @override
-  void dispose() {
-    _carBookingController.dispose();
-    super.dispose();
   }
 
   void onItemTapped(int index) {
@@ -93,7 +80,9 @@ class _BookingsPageState extends State<BookingsPage> {
           );
           break;
         case 2:
-          _loadCarBookings(userId);
+          context.read<CarBookingBloc>().add(
+            GetUserCarBookingsRequested(userId: userId),
+          );
           break;
       }
     }
@@ -137,10 +126,10 @@ class _BookingsPageState extends State<BookingsPage> {
     );
   }
 
-  Map<String, List<CarBooking>> _groupCarBookingsByDate(
-    List<CarBooking> bookings,
+  Map<String, List<CarBookingModel>> _groupCarBookingsByDate(
+    List<CarBookingModel> bookings,
   ) {
-    final grouped = <String, List<CarBooking>>{};
+    final grouped = <String, List<CarBookingModel>>{};
     final dateMap = <String, DateTime>{};
 
     for (var booking in bookings) {
@@ -524,159 +513,161 @@ class _BookingsPageState extends State<BookingsPage> {
   }
 
   Widget carBookings() {
-    // Estado de carga
-    if (_carBookingController.isLoading) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Cargando reservas de carros...'),
-          ],
-        ),
-      );
-    }
-
-    // Estado de error
-    if (_carBookingController.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.red),
-            const SizedBox(height: 16),
-            const Text(
-              'Error al cargar las reservas',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+    return BlocBuilder<CarBookingBloc, CarBookingState>(
+      builder: (context, state) {
+        if (state is CarBookingLoading) {
+          return const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Cargando reservas de carros...'),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              _carBookingController.errorMessage ?? 'Error desconocido',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            CustomButton(
-              onPressed: () async {
-                if (currentUser?.uid != null) {
-                  await _loadCarBookings(currentUser!.uid);
-                }
-              },
-              text: 'Reintentar',
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Estado vacío
-    if (_carBookingController.userBookings.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.directions_car_outlined,
-              size: 64,
-              color: Colors.black,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'No tienes reservas de carros',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Cuando hagas una reserva, aparecerá aquí.',
-              style: TextStyle(color: Colors.black),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            CustomButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              text: 'Explorar Carros',
-            ),
-          ],
-        ),
-      );
-    }
-
-    final groupedBookings = _groupCarBookingsByDate(
-      _carBookingController.userBookings,
-    );
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        if (currentUser?.uid != null) {
-          await _loadCarBookings(currentUser!.uid);
-        }
-      },
-      child: Column(
-        children: groupedBookings.entries.map((entry) {
-          final date = entry.key;
-          final bookings = entry.value;
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Encabezado de fecha
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 218, 218, 218),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(15),
-                        color: Colors.black,
-                      ),
-                      child: Text(
-                        date.split(' ')[0],
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '${date.split(' ')[1]} ${date.split(' ')[2]}',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              ...bookings.map((booking) {
-                return CarBookingCard(booking: booking);
-              }),
-
-              const SizedBox(height: 10),
-            ],
           );
-        }).toList(),
-      ),
+        }
+
+        if (state is CarBookingError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                const SizedBox(height: 16),
+                const Text(
+                  'Error al cargar las reservas',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                CustomButton(
+                  onPressed: () async {
+                    if (currentUser?.uid != null) {
+                      context.read<CarBookingBloc>().add(
+                        GetUserCarBookingsRequested(userId: currentUser!.uid),
+                      );
+                    }
+                  },
+                  text: 'Reintentar',
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (state is CarBookingLoaded) {
+          if (state.bookings.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.directions_car_outlined,
+                    size: 64,
+                    color: Colors.black,
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No tienes reservas de carros',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Cuando hagas una reserva, aparecerá aquí.',
+                    style: TextStyle(color: Colors.black),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  CustomButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                    },
+                    text: 'Explorar Carros',
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final groupedBookings = _groupCarBookingsByDate(state.bookings);
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              if (currentUser?.uid != null) {
+                context.read<CarBookingBloc>().add(
+                  GetUserCarBookingsRequested(userId: currentUser!.uid),
+                );
+              }
+            },
+            child: Column(
+              children: groupedBookings.entries.map((entry) {
+                final date = entry.key;
+                final bookings = entry.value;
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Encabezado de fecha
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color.fromARGB(255, 218, 218, 218),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(15),
+                              color: Colors.black,
+                            ),
+                            child: Text(
+                              date.split(' ')[0],
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${date.split(' ')[1]} ${date.split(' ')[2]}',
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    ...bookings.map((booking) {
+                      return CarBookingCard(booking: booking);
+                    }),
+
+                    const SizedBox(height: 10),
+                  ],
+                );
+              }).toList(),
+            ),
+          );
+        }
+
+        return const SizedBox.shrink();
+      },
     );
   }
 

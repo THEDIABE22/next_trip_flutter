@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:next_trip/features/bookings/data/models/car_booking_model.dart';
+import 'package:next_trip/features/bookings/domain/entities/car_booking.dart';
+import 'package:next_trip/features/bookings/infrastructure/models/car_booking_model.dart';
 import 'package:next_trip/features/bookings/presentation/page/booking_details_car.dart';
 
 class CarBookingCard extends StatelessWidget {
-  final CarBooking booking;
+  final CarBookingModel booking;
 
   const CarBookingCard({super.key, required this.booking});
 
@@ -77,7 +78,7 @@ class CarBookingCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              booking.carName,
+                              booking.carDetails.name,
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
@@ -88,7 +89,7 @@ class CarBookingCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              booking.carCategory,
+                              booking.carDetails.category,
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF8F8F8F),
